@@ -1,6 +1,8 @@
-import type { Overview } from "../api";
-import { fmt } from "../format";
-import { Delta, Skeleton, Sparkline } from "./ui";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { Overview } from "@/api";
+import { fmt } from "@/format";
+import { Delta, Sparkline } from "./domain";
 
 function pct(today: number | null, avg: number | null) {
   return today == null || !avg ? null : (100 * (today - avg)) / avg;
@@ -26,22 +28,24 @@ function Tile({
   note?: string;
 }) {
   return (
-    <div className="flex min-w-0 flex-col justify-between rounded-xl border border-line bg-surface px-4 py-3">
-      <div className="text-xs text-ink-2">{label}</div>
-      <div className="mt-1 flex items-end justify-between gap-2">
+    <Card size="sm" className="gap-1">
+      <CardHeader>
+        <CardDescription className="text-xs">{label}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex items-end justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[26px] leading-tight font-semibold tracking-tight">
+          <CardTitle className="tnum text-2xl font-semibold tracking-tight">
             {value}
-            {unit && <span className="ml-1 text-xs font-normal text-ink-2">{unit}</span>}
-          </div>
-          <div className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-2">
+            {unit && <span className="ml-1 text-xs font-normal text-muted-foreground">{unit}</span>}
+          </CardTitle>
+          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
             {delta !== undefined && <Delta pct={delta} upIsGood={upIsGood} />}
             {note && <span className="truncate">{note}</span>}
           </div>
         </div>
-        {spark && <Sparkline values={spark} color={color} width={84} height={30} label={`${label}, last 30 days`} />}
-      </div>
-    </div>
+        {spark && <Sparkline values={spark} color={color} className="h-9 w-24" label={`${label}, last 30 days`} />}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -50,7 +54,7 @@ export function KpiTiles({ data }: { data?: Overview }) {
     return (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {Array.from({ length: 5 }, (_, i) => (
-          <Skeleton key={i} className="h-[92px]" />
+          <Skeleton key={i} className="h-[100px] rounded-xl" />
         ))}
       </div>
     );
@@ -100,9 +104,9 @@ export function KpiTiles({ data }: { data?: Overview }) {
         label="Wells with downtime"
         value={`${data.wells_with_downtime}`}
         unit="today"
-        note="< 20 of 24 hours on"
+        note="under 20 of 24 hours on"
         spark={last30.map((d) => d.wells_down)}
-        color="var(--ink-3)"
+        color="var(--avg)"
       />
     </div>
   );

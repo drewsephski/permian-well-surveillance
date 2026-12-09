@@ -1,26 +1,41 @@
 """Tiny Postgres layer on pg8000 (pure Python, so the Lambda zip needs no native driver).
 
-Connections are reused across invocations of a warm Lambda. With ~1 request at a time per
-execution environment that is the same pattern as a pool of size 1.
+Connections are reused across invocations of a warm Lambda. Lambda sends one request at a time
+to an execution environment, so that is a pool of size 1. Locally, uvicorn runs sync endpoints on
+a thread pool, so the connection is kept per thread (a pg8000 connection is not thread-safe).
 """
 
 from __future__ import annotations
 
 import ssl
+import threading
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+import pg8000.exceptions
 import pg8000.native
 
-from .config import db_config
+from .config import _secret_json, db_config
 
 _CA_BUNDLE = Path(__file__).with_name("rds-global-bundle.pem")
-_conn: pg8000.native.Connection | None = None
+_local = threading.local()
 
 
 def _connect() -> pg8000.native.Connection:
+    try:
+        return _open()
+    except pg8000.exceptions.DatabaseError as exc:
+        # RDS rotates the managed master password (every 7 days by default). If the cached
+        # secret is stale, Postgres answers 28P01 (invalid password): re-read it and retry once.
+        if not (exc.args and isinstance(exc.args[0], dict) and exc.args[0].get("C") == "28P01"):
+            raise
+        _secret_json.cache_clear()
+        return _open()
+
+
+def _open() -> pg8000.native.Connection:
     cfg = db_config()
     ssl_context = None
     if cfg.ssl == "verify":
@@ -42,26 +57,26 @@ def _connect() -> pg8000.native.Connection:
 
 
 def connection() -> pg8000.native.Connection:
-    global _conn
-    if _conn is None:
-        _conn = _connect()
+    conn = getattr(_local, "conn", None)
+    if conn is None:
+        conn = _local.conn = _connect()
     else:
         try:
-            _conn.run("SELECT 1")
+            conn.run("SELECT 1")
         except Exception:
             reset()
-            _conn = _connect()
-    return _conn
+            conn = _local.conn = _connect()
+    return conn
 
 
 def reset() -> None:
-    global _conn
-    if _conn is not None:
+    conn = getattr(_local, "conn", None)
+    if conn is not None:
         try:
-            _conn.close()
+            conn.close()
         except Exception:
             pass
-    _conn = None
+    _local.conn = None
 
 
 def query(sql: str, **params: Any) -> list[dict[str, Any]]:

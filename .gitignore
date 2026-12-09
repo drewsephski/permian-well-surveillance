@@ -27,3 +27,8 @@ infra/**/terraform.tfvars
 
 # OS
 .DS_Store
+
+# Local tooling
+.claude/
+*.tsbuildinfo
+infra/**/backend.hcl

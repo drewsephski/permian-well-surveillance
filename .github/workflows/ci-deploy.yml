@@ -1,0 +1,152 @@
+# Test on every push and pull request; deploy to AWS on pushes to main once tests pass.
+# Deploys authenticate with GitHub OIDC: GitHub issues a short-lived token for this run and
+# AWS exchanges it for temporary credentials on a role that only trusts this repo's main
+# branch. There are no AWS access keys stored anywhere in GitHub.
+
+name: ci-deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pws
+          POSTGRES_PASSWORD: pws
+          POSTGRES_DB: pws
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pws" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2 # this action publishes full version tags only
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+        env:
+          TEST_DATABASE_URL: postgresql://pws:pws@localhost:5433/pws_test
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+      - run: terraform fmt -check -recursive infra
+      - name: validate
+        run: |
+          mkdir -p backend/build && touch backend/build/lambda.zip   # validate needs the file to exist
+          for dir in infra/bootstrap infra/app; do
+            terraform -chdir=$dir init -backend=false -input=false
+            terraform -chdir=$dir validate
+          done
+
+  deploy:
+    needs: [backend, frontend, terraform]
+    # Only main, and only once the AWS side is bootstrapped (the repo variable exists).
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # lets the job request the OIDC token
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Assume the deploy role (OIDC, no stored keys)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gh-${{ github.run_id }}
+
+      - uses: astral-sh/setup-uv@v10.4.2 # this action publishes full version tags only
+        with:
+          python-version: "3.13"
+      - name: Build the Lambda package
+        run: backend/scripts/build_lambda.sh
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - name: terraform apply
+        working-directory: infra/app
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=app/terraform.tfstate" \
+            -backend-config="region=${AWS_REGION}" \
+            -backend-config="use_lockfile=true" \
+            -backend-config="encrypt=true"
+          terraform apply -input=false -auto-approve
+          terraform output -json > "$RUNNER_TEMP/tf.json"
+
+      - name: Migrate the database, then run the ingest (catches up any missing days)
+        run: |
+          fn() { jq -r ".function_names.value.$1" "$RUNNER_TEMP/tf.json"; }
+          invoke() {
+            aws lambda invoke --function-name "$(fn $1)" --payload "$2" \
+              --cli-binary-format raw-in-base64-out --cli-read-timeout 180 "$RUNNER_TEMP/$1.json" > "$RUNNER_TEMP/$1.meta"
+            cat "$RUNNER_TEMP/$1.json"; echo
+            if jq -e '.FunctionError' "$RUNNER_TEMP/$1.meta" > /dev/null; then exit 1; fi
+          }
+          invoke migrate '{}'
+          invoke ingest '{"trigger":"manual"}'
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Build and publish the site
+        run: |
+          cd frontend && pnpm install --frozen-lockfile && pnpm build && cd ..
+          bucket=$(jq -r .site_bucket.value "$RUNNER_TEMP/tf.json")
+          dist=$(jq -r .distribution_id.value "$RUNNER_TEMP/tf.json")
+          # Hashed assets can be cached forever; index.html must always be revalidated.
+          aws s3 sync frontend/dist "s3://$bucket" --delete --exclude index.html \
+            --cache-control "public, max-age=31536000, immutable"
+          aws s3 cp frontend/dist/index.html "s3://$bucket/index.html" \
+            --cache-control "no-cache"
+          aws cloudfront create-invalidation --distribution-id "$dist" --paths "/index.html" "/" > /dev/null
+          echo "### Deployed: $(jq -r .site_url.value "$RUNNER_TEMP/tf.json")" >> "$GITHUB_STEP_SUMMARY"
