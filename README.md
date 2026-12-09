@@ -81,6 +81,6 @@ pnpm dev                              # http://localhost:5173
 
 ## Deploying
 
-Terraform lives in `infra/`. `infra/bootstrap` is run once by hand: it creates the state bucket and the GitHub OIDC deploy role. `infra/app` is everything else, applied by GitHub Actions on every push to `main` after the tests pass. [docs/AWS-SETUP.md](docs/AWS-SETUP.md) covers the budget alert, the SSO login, costs (about $18–19 a month gross, mostly the database, and $0 on the AWS Free plan credits) and teardown.
+Terraform lives in `infra/`. `infra/bootstrap` is run once by hand: it creates the state bucket and the GitHub OIDC deploy role. `infra/app` is everything else, applied by GitHub Actions on every push to `main` after the tests pass. [docs/AWS-SETUP.md](docs/AWS-SETUP.md) covers the budget alert, the admin login, costs (about $18–19 a month gross, mostly the database, and $0 while new-account credits last) and teardown.
 
 Built with React, TypeScript, Tailwind, FastAPI, PostgreSQL, AWS (Lambda, RDS, SQS, EventBridge, S3, CloudFront) and Terraform. MIT licensed.

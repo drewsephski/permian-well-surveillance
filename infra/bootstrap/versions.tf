@@ -1,5 +1,5 @@
 # Bootstrap: the few things that must exist before CI can run Terraform.
-# Run once, by hand, with your own (SSO) admin session. State stays local and is gitignored;
+# Run once, by hand, with your own admin session (aws login). State stays local and is gitignored;
 # losing it is harmless because every resource here can be re-imported.
 
 terraform {

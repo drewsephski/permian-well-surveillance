@@ -22,7 +22,10 @@ Before anything is created, here's the bill for the app stack in `us-east-1`, at
 
 What you actually pay depends on your account:
 
-- **Accounts created on or after July 15, 2025** are on the AWS Free plan: up to $200 in credits for 6 months, and `db.t4g.micro` with 20 GB is free-tier eligible. This stack should cost $0 out of pocket while the credits last. ([AWS Free Tier FAQ](https://aws.amazon.com/free/faqs/), [the Free plan announcement](https://aws.amazon.com/blogs/aws/aws-free-tier-update-new-customers-can-get-started-and-explore-aws-with-up-to-200-in-credits/), [RDS free tier](https://aws.amazon.com/rds/free/))
+- **Accounts created on or after July 15, 2025** get credits: $100 at sign-up and up to $100 more for trying services. This stack should cost $0 out of pocket while they last. ([AWS Free Tier terms](https://aws.amazon.com/free/terms/), [RDS free tier](https://aws.amazon.com/rds/free/))
+  - On the **Free plan**, the account stops working after 6 months or when the credits run out, and AWS deletes it 90 days later unless you upgrade.
+  - On the **Paid plan**, anything beyond the credits is billed to your card.
+  - **Don't enable AWS Organizations on one of these accounts.** The credits end immediately and a Free plan becomes a Paid plan. Setting up IAM Identity Center for account access needs an organization, which is why step 2 doesn't use it.
 - **Older accounts** get 12 months of free tier from sign-up (750 RDS hours and 20 GB a month). After that, expect the gross number above.
 
 Check which one you have under **Billing and Cost Management → Free Tier** (or **Credits**) in the console.
@@ -46,38 +49,43 @@ To stop all charges later: `terraform destroy` in `infra/app` (see step 9).
    - This creates alerts at 85% and 100% of actual spend and 100% of forecasted spend.
 4. Optional but useful: also create a **Zero spend budget** from the templates. It emails you the first time anything costs a cent.
 
-Your AWS CLI is currently signed in as the **root** user. After step 2, run `aws logout` (or delete the root session) and use the SSO profile instead. Root should be for billing and account recovery only.
+Root should be for billing and account recovery only. Step 2 makes the user you'll work as.
 
 ---
 
-## 2. Create a day-to-day admin login (IAM Identity Center)
+## 2. Create a day-to-day admin login (IAM user + `aws login`)
 
-**What:** IAM Identity Center gives you a normal user with a login page and short-lived CLI credentials. **Closest equivalent:** signing in to Vercel with your account, rather than sharing a master token.
+**What:** an IAM user is a named login inside your account. `aws login` trades your browser sign-in for temporary CLI credentials, so there is no long-lived access key to leak. **Closest equivalent:** `vercel login`.
 
-1. Console → **IAM Identity Center** → **Enable** (pick your home region, e.g. us-east-1).
-2. **Users → Add user** (your name and email). Accept the invite email and set a password + MFA.
-3. **Permission sets → Create → Predefined → AdministratorAccess**.
-4. **AWS accounts →** select your account → **Assign users or groups →** your user + AdministratorAccess.
-5. Copy the **AWS access portal URL** from the Identity Center dashboard.
-6. In your terminal:
+Companies usually use IAM Identity Center (single sign-on) for this. It's skipped here because it needs AWS Organizations, which ends new-account credits (step 0).
+
+Still signed in as root:
+
+1. Console → **IAM → Account settings → Account Alias → Create**. Pick a short name; it becomes your sign-in URL.
+2. **IAM → Users → Create user**. Name it `drew-admin`, tick **Provide user access to the AWS Management Console**, and set a password.
+3. **Attach policies directly → AdministratorAccess**, then create the user. Don't create an access key.
+4. Sign out of root, then sign in at your new URL as `drew-admin`.
+5. Account menu → **Security credentials → Assign MFA device**.
+
+Then in your terminal (AWS CLI 2.32 or newer):
 
 ```bash
-aws configure sso
+aws login --profile pws
 ```
 
-Answer with the portal URL, region `us-east-1`, pick the account and AdministratorAccess role, and name the profile `pws`. Then check it works:
+Use region `us-east-1`, and choose the `drew-admin` session in the browser, not root. Check it:
 
 ```bash
 aws sts get-caller-identity --profile pws
 ```
 
-It should show an `assumed-role/AWSReservedSSO_AdministratorAccess...` ARN, not `root`. From now on:
+The ARN should end in `user/drew-admin`, not `root`. Then, in each terminal you use for the steps below:
 
 ```bash
 export AWS_PROFILE=pws
 ```
 
-When the session expires, run `aws sso login`.
+A login lasts up to 12 hours. When it expires, run `aws login --profile pws` again.
 
 ---
 
@@ -86,7 +94,7 @@ When the session expires, run `aws sso login`.
 **What it creates:**
 
 - An S3 bucket for Terraform state (versioned, encrypted, private). *Equivalent:* the project state Terraform Cloud or Vercel keeps for you.
-- An OIDC identity provider for GitHub, and a role `pws-github-deploy` that only workflow runs on `main` of `drewsephski/permian-well-surveillance` can assume. *Equivalent:* Vercel's GitHub integration. The difference is that there's no stored token: each run gets credentials that expire within the hour.
+- An OIDC identity provider for GitHub, and a role `pws-github-deploy` that only workflow runs on `main` of `drewsephski/permian-well-surveillance` can assume. *Equivalent:* Vercel's GitHub integration. The trust is pinned to the repository's ID as well as its name, so check `github_subject_prefix` in [variables.tf](../infra/bootstrap/variables.tf) if you fork or recreate the repo. There's no stored token: each run gets credentials that expire within the hour.
 - The role's permissions are scoped to resources named `pws-*` wherever AWS allows it ([infra/bootstrap/deploy_policy.tf](../infra/bootstrap/deploy_policy.tf)). It can't read secret values and can't edit itself.
 
 ```bash
@@ -158,7 +166,7 @@ terraform output site_url
 
 ## 6. Add your Anthropic API key
 
-Until you do this, the worker writes the rule-based summary (the dashboard says "Rules"). Terraform made an empty secret; you put the value in from your terminal, so the key never touches git, Terraform state or GitHub.
+Until you do this, the worker writes the rule-based summary (the dashboard says "Rule-based summary"). Terraform made an empty secret; you put the value in from your terminal, so the key never touches git, Terraform state or GitHub.
 
 ```bash
 read -rs ANTHROPIC_KEY   # paste the key, press Enter (nothing is echoed or saved to history)
@@ -182,7 +190,7 @@ The ingest puts a job on SQS, and within a minute the worker writes the summary.
 aws logs tail /aws/lambda/pws-worker --follow
 ```
 
-Reload the site: the badge should say **AI**.
+Reload the site: the morning summary should say **AI summary**.
 
 ---
 
