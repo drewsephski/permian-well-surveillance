@@ -1,0 +1,102 @@
+@import "tailwindcss";
+
+/* Design tokens. Chart colors follow the oil-green / gas-red / water-blue convention
+   used on decline-curve plots, validated for color-vision deficiency (light + dark). */
+:root {
+  color-scheme: light;
+  --page: #f5f5f2;
+  --surface: #ffffff;
+  --surface-2: #f2f2ef;
+  --border: rgba(11, 11, 11, 0.1);
+  --ink: #191919;
+  --ink-2: #5f5f5f;
+  --ink-3: #8a8a8a;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --oil: #008a17;
+  --gas: #ec4647;
+  --water: #257de0;
+  --avg: #5f5f5f;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --serious: #f18a59;
+  --critical: #dc3c3d;
+  --delta-good: #006c10;
+  --delta-bad: #b3261e;
+  --focus: #257de0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface: #191919;
+    --surface-2: #222222;
+    --border: rgba(255, 255, 255, 0.1);
+    --ink: #efefef;
+    --ink-2: #a3a3a3;
+    --ink-3: #7c7c7c;
+    --grid: #303030;
+    --axis: #474747;
+    --oil: #0aac23;
+    --gas: #eb6263;
+    --water: #338ced;
+    --avg: #a3a3a3;
+    --delta-good: #53c556;
+    --delta-bad: #f2867f;
+    --focus: #338ced;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --surface: #191919;
+  --surface-2: #222222;
+  --border: rgba(255, 255, 255, 0.1);
+  --ink: #efefef;
+  --ink-2: #a3a3a3;
+  --ink-3: #7c7c7c;
+  --grid: #303030;
+  --axis: #474747;
+  --oil: #0aac23;
+  --gas: #eb6263;
+  --water: #338ced;
+  --avg: #a3a3a3;
+  --delta-good: #53c556;
+  --delta-bad: #f2867f;
+  --focus: #338ced;
+}
+
+@theme inline {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-oil: var(--oil);
+  --color-gas: var(--gas);
+  --color-water: var(--water);
+  --color-good: var(--good);
+  --color-warning: var(--warning);
+  --color-serious: var(--serious);
+  --color-critical: var(--critical);
+  --color-delta-good: var(--delta-good);
+  --color-delta-bad: var(--delta-bad);
+  --color-focus: var(--focus);
+}
+
+html { background: var(--page); color: var(--ink); }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+.tnum { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+
+.maplibregl-popup-content {
+  background: var(--surface) !important; color: var(--ink);
+  border: 1px solid var(--border); border-radius: 8px !important;
+  box-shadow: 0 6px 24px rgba(0,0,0,.18) !important; padding: 8px 10px !important;
+  font: 12px/1.4 var(--font-sans);
+}
+.maplibregl-popup-tip { display: none; }
+.maplibregl-ctrl-attrib { font-size: 10px; }
