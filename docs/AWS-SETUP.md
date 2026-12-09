@@ -95,12 +95,15 @@ A login lasts up to 12 hours. When it expires, run `aws login --profile pws` aga
 
 - An S3 bucket for Terraform state (versioned, encrypted, private). *Equivalent:* the project state Terraform Cloud or Vercel keeps for you.
 - An OIDC identity provider for GitHub, and a role `pws-github-deploy` that only workflow runs on `main` of `drewsephski/permian-well-surveillance` can assume. *Equivalent:* Vercel's GitHub integration. The trust is pinned to the repository's ID as well as its name, so check `github_subject_prefix` in [variables.tf](../infra/bootstrap/variables.tf) if you fork or recreate the repo. There's no stored token: each run gets credentials that expire within the hour.
-- The role's permissions are scoped to resources named `pws-*` wherever AWS allows it ([infra/bootstrap/deploy_policy.tf](../infra/bootstrap/deploy_policy.tf)). It can't read secret values and can't edit itself.
+- The role's permissions are scoped to resources named `pws-*` wherever AWS allows it ([infra/bootstrap/deploy_policy.tf](../infra/bootstrap/deploy_policy.tf)). It can't edit itself.
+- A permissions boundary, `pws-app-boundary` ([infra/bootstrap/boundary.tf](../infra/bootstrap/boundary.tf)): the most any role created by CI can do, whatever policy CI gives it. Without it, CI could create an admin role and run code as it.
+
+**What this doesn't stop:** CI deploys the app's code, and that code reads the database password and the Anthropic key. Anyone who can push to `main` can reach those two secrets, so protect that branch.
 
 ```bash
 cd infra/bootstrap
 terraform init
-terraform plan        # read it: ~6 resources, none of them billable
+terraform plan        # read it: 9 resources, effectively free
 terraform apply
 terraform output      # state_bucket and deploy_role_arn
 ```
