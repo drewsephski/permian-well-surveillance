@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Summary } from "@/api";
-import { fmtTime } from "@/format";
+import { fmtDate, fmtTime } from "@/format";
 import { cn } from "@/lib/utils";
 import { SeverityBadge } from "./domain";
 
@@ -27,10 +27,12 @@ export function SummaryCard({
         <CardTitle>Morning summary</CardTitle>
         <CardDescription>
           {summary?.completed_at
-            ? `${isAi ? "AI summary" : "Rule-based summary"}, written ${fmtTime(summary.completed_at)}`
+            ? `${isAi ? "AI summary" : "Rule-based summary"} for ${fmtDate(summary.summary_date)}, written ${fmtTime(summary.completed_at)}`
             : summary?.status === "queued"
-              ? "Queued"
-              : "Written each morning after the scheduled ingest"}
+              ? `Queued for ${fmtDate(summary.summary_date)}`
+              : summary
+                ? `Production day ${fmtDate(summary.summary_date)}`
+                : "Written each morning after the scheduled ingest"}
         </CardDescription>
       </CardHeader>
 
