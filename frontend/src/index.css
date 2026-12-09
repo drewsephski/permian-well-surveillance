@@ -1,102 +1,165 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
 
-/* Design tokens. Chart colors follow the oil-green / gas-red / water-blue convention
-   used on decline-curve plots, validated for color-vision deficiency (light + dark). */
+@custom-variant dark (&:is(.dark *));
+
+/* shadcn/ui (base-nova) tokens, plus domain tokens for this dashboard.
+   Production colors follow the decline-curve convention engineers already read:
+   oil green, gas red, water blue. Validated for color-vision deficiency in both modes. */
 :root {
-  color-scheme: light;
-  --page: #f5f5f2;
-  --surface: #ffffff;
-  --surface-2: #f2f2ef;
-  --border: rgba(11, 11, 11, 0.1);
-  --ink: #191919;
-  --ink-2: #5f5f5f;
-  --ink-3: #8a8a8a;
-  --grid: #e7e7e7;
-  --axis: #c2c2c2;
+  --background: oklch(0.982 0.002 106);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.965 0.002 106);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.965 0.002 106);
+  --muted-foreground: oklch(0.5 0 0);
+  --accent: oklch(0.955 0.002 106);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: var(--color-red-800);
+  --border: oklch(0.912 0.002 106);
+  --input: oklch(0.912 0.002 106);
+  --ring: oklch(0.708 0 0);
+  --radius: 0.625rem;
+  --success: var(--color-emerald-500);
+  --success-foreground: var(--color-emerald-900);
+  --info: var(--color-violet-500);
+  --info-foreground: var(--color-violet-900);
+  --warning: #fbb315;
+  --warning-foreground: var(--color-yellow-900);
+  --focus: var(--color-blue-500);
+  --focus-foreground: var(--color-blue-900);
+  --invert: var(--color-zinc-900);
+  --invert-foreground: var(--color-zinc-50);
+
+  /* domain */
   --oil: #008a17;
   --gas: #ec4647;
   --water: #257de0;
-  --avg: #5f5f5f;
-  --good: #0aac23;
-  --warning: #fbb315;
-  --serious: #f18a59;
-  --critical: #dc3c3d;
+  --avg: #6b6b6b;
+  --status-good: #0aac23;
+  --status-warning: #fbb315;
+  --status-serious: #f18a59;
+  --status-critical: #dc3c3d;
   --delta-good: #006c10;
   --delta-bad: #b3261e;
-  --focus: #257de0;
+  --chart-1: var(--oil);
+  --chart-2: var(--gas);
+  --chart-3: var(--water);
+  --chart-4: #f2a600;
+  --chart-5: #6a4ce2;
 }
-@media (prefers-color-scheme: dark) {
-  :root:where(:not([data-theme="light"])) {
-    color-scheme: dark;
-    --page: #0b0b0b;
-    --surface: #191919;
-    --surface-2: #222222;
-    --border: rgba(255, 255, 255, 0.1);
-    --ink: #efefef;
-    --ink-2: #a3a3a3;
-    --ink-3: #7c7c7c;
-    --grid: #303030;
-    --axis: #474747;
-    --oil: #0aac23;
-    --gas: #eb6263;
-    --water: #338ced;
-    --avg: #a3a3a3;
-    --delta-good: #53c556;
-    --delta-bad: #f2867f;
-    --focus: #338ced;
-  }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --page: #0b0b0b;
-  --surface: #191919;
-  --surface-2: #222222;
-  --border: rgba(255, 255, 255, 0.1);
-  --ink: #efefef;
-  --ink-2: #a3a3a3;
-  --ink-3: #7c7c7c;
-  --grid: #303030;
-  --axis: #474747;
+
+.dark {
+  --background: oklch(0.13 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.185 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.24 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: var(--color-red-600);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --success-foreground: var(--color-emerald-600);
+  --info-foreground: var(--color-violet-600);
+  --warning-foreground: var(--color-yellow-600);
+  --focus-foreground: var(--color-blue-400);
+  --invert: var(--color-zinc-700);
+
   --oil: #0aac23;
   --gas: #eb6263;
   --water: #338ced;
   --avg: #a3a3a3;
   --delta-good: #53c556;
   --delta-bad: #f2867f;
-  --focus: #338ced;
 }
 
 @theme inline {
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --color-page: var(--page);
-  --color-surface: var(--surface);
-  --color-surface-2: var(--surface-2);
-  --color-line: var(--border);
-  --color-ink: var(--ink);
-  --color-ink-2: var(--ink-2);
-  --color-ink-3: var(--ink-3);
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-focus: var(--focus);
+  --color-focus-foreground: var(--focus-foreground);
+  --color-invert: var(--invert);
+  --color-invert-foreground: var(--invert-foreground);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
   --color-oil: var(--oil);
   --color-gas: var(--gas);
   --color-water: var(--water);
-  --color-good: var(--good);
-  --color-warning: var(--warning);
-  --color-serious: var(--serious);
-  --color-critical: var(--critical);
   --color-delta-good: var(--delta-good);
   --color-delta-bad: var(--delta-bad);
-  --color-focus: var(--focus);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
 }
 
-html { background: var(--page); color: var(--ink); }
-body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
 .tnum { font-variant-numeric: tabular-nums; }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 
 .maplibregl-popup-content {
-  background: var(--surface) !important; color: var(--ink);
+  background: var(--popover) !important; color: var(--popover-foreground);
   border: 1px solid var(--border); border-radius: 8px !important;
-  box-shadow: 0 6px 24px rgba(0,0,0,.18) !important; padding: 8px 10px !important;
-  font: 12px/1.4 var(--font-sans);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.16) !important; padding: 8px 10px !important;
+  font: 12px/1.45 var(--font-sans);
 }
 .maplibregl-popup-tip { display: none; }
 .maplibregl-ctrl-attrib { font-size: 10px; }

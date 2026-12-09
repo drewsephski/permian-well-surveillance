@@ -42,10 +42,10 @@ export function relTime(iso: string) {
 }
 
 export const STATUS_META: Record<Status, { label: string; color: string; icon: string; rank: number }> = {
-  down: { label: "Down", color: "var(--critical)", icon: "■", rank: 3 },
-  alert: { label: "Alert", color: "var(--serious)", icon: "▲", rank: 2 },
-  watch: { label: "Watch", color: "var(--warning)", icon: "◆", rank: 1 },
-  ok: { label: "Normal", color: "var(--good)", icon: "●", rank: 0 },
+  down: { label: "Down", color: "var(--status-critical)", icon: "■", rank: 3 },
+  alert: { label: "Alert", color: "var(--status-serious)", icon: "▲", rank: 2 },
+  watch: { label: "Watch", color: "var(--status-warning)", icon: "◆", rank: 1 },
+  ok: { label: "Normal", color: "var(--status-good)", icon: "●", rank: 0 },
 };
 
 export const ALERT_LABEL: Record<AlertKind, string> = {

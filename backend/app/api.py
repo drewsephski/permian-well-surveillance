@@ -234,7 +234,9 @@ def summary(as_of: Annotated[date | None, Query(alias="date")] = None):
         d=d,
     )
     if not row:
-        return _cached({"summary": None}, max_age=60)
+        return _cached({"summary": None}, max_age=0)
+    # A queued summary should be re-fetched soon; a finished one is stable for the day.
+    max_age = 300 if row["status"] == "complete" else 0
     return _cached({
         "summary": {
             **row,
@@ -243,7 +245,7 @@ def summary(as_of: Annotated[date | None, Query(alias="date")] = None):
             "completed_at": row["completed_at"].isoformat() if row["completed_at"] else None,
             "error": None if row["status"] != "failed" else "Summary generation failed",
         }
-    }, max_age=60)
+    }, max_age=max_age)
 
 
 @app.get("/api/ingest-runs")
