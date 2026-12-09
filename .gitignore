@@ -31,3 +31,4 @@ infra/**/terraform.tfvars
 # Local tooling
 .claude/
 *.tsbuildinfo
+infra/**/backend.hcl
