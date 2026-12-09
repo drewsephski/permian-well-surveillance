@@ -32,7 +32,7 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2 # this action publishes full version tags only
         with:
           python-version: "3.13"
           enable-cache: true
@@ -97,7 +97,7 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
           role-session-name: gh-${{ github.run_id }}
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2 # this action publishes full version tags only
         with:
           python-version: "3.13"
       - name: Build the Lambda package
