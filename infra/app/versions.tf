@@ -26,4 +26,7 @@ data "aws_caller_identity" "current" {}
 locals {
   name       = var.project
   account_id = data.aws_caller_identity.current.account_id
+
+  # Created by infra/bootstrap. The deploy role can only create roles that carry it.
+  role_boundary_arn = "arn:aws:iam::${local.account_id}:policy/${var.project}-app-boundary"
 }

@@ -1,7 +1,11 @@
 # What the CI deploy role may do. Scoped to resources whose names start with var.project
 # wherever the AWS service supports resource-level permissions. Where it does not
 # (CloudFront, API Gateway, EC2 security group creation, Describe/List calls) the action is
-# allowed on "*" and noted. CI can never read secret values or change its own role.
+# allowed on "*" and noted.
+#
+# CI can't change its own role, and every role it creates must carry the boundary in boundary.tf.
+# It has no direct access to secret values, but it does deploy the app's code, and that code reads
+# the app's secrets. So treat push access to the deploy branch as access to those secrets.
 
 locals {
   p      = var.project
@@ -47,13 +51,25 @@ data "aws_iam_policy_document" "deploy" {
     resources = ["*"] # create/list calls are not resource-scoped
   }
 
-  # Execution roles for the app's own functions and scheduler
+  # Execution roles for the app's own functions and scheduler. Creating a role or writing its
+  # policy only works while the role carries the app boundary. Nothing here allows
+  # iam:PutRolePermissionsBoundary or iam:DeleteRolePermissionsBoundary.
+  statement {
+    sid       = "WriteBoundedAppRoles"
+    actions   = ["iam:CreateRole", "iam:PutRolePolicy"]
+    resources = ["arn:aws:iam::${local.account_id}:role/${local.p}-*"]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [aws_iam_policy.app_boundary.arn]
+    }
+  }
   statement {
     sid = "AppRoles"
     actions = [
-      "iam:CreateRole", "iam:DeleteRole", "iam:GetRole", "iam:UpdateRole",
+      "iam:DeleteRole", "iam:GetRole", "iam:UpdateRole",
       "iam:UpdateAssumeRolePolicy", "iam:TagRole", "iam:UntagRole",
-      "iam:PutRolePolicy", "iam:GetRolePolicy", "iam:DeleteRolePolicy",
+      "iam:GetRolePolicy", "iam:DeleteRolePolicy",
       "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole",
     ]
     resources = ["arn:aws:iam::${local.account_id}:role/${local.p}-*"]
@@ -152,7 +168,7 @@ data "aws_iam_policy_document" "deploy" {
   }
   statement {
     # Create/describe/delete the secret containers. No GetSecretValue/PutSecretValue:
-    # CI never sees secret values; you set the Anthropic key yourself with the CLI.
+    # You set the Anthropic key yourself with the CLI, so it never passes through CI.
     sid = "AppSecretsMetadata"
     actions = [
       "secretsmanager:CreateSecret", "secretsmanager:DescribeSecret", "secretsmanager:DeleteSecret",
