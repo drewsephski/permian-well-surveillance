@@ -1,31 +1,38 @@
-import { Badge } from "@/components/reui/badge";
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
 import { Line, LineChart, YAxis } from "recharts";
 import type { Severity, Status } from "@/api";
 import { STATUS_META } from "@/format";
 import { cn } from "@/lib/utils";
 
-/** Well status always ships as icon + label, never color alone. */
-export function StatusBadge({ status, className }: { status: Status; className?: string }) {
+export function StatusIcon({ status, className }: { status: Status; className?: string }) {
   const m = STATUS_META[status];
   return (
-    <Badge variant="outline" radius="full" className={cn("gap-1.5 bg-card", className)}>
-      <span aria-hidden className="text-[9px] leading-none" style={{ color: m.color }}>
-        {m.icon}
-      </span>
-      {m.label}
-    </Badge>
+    <svg viewBox="0 0 12 12" aria-hidden className={cn("size-2.5 shrink-0", className)}>
+      <path d={m.shape} fill={m.color} />
+    </svg>
+  );
+}
+
+/** Well status always ships as shape + label, never color alone. */
+export function StatusBadge({ status, className }: { status: Status; className?: string }) {
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap", className)}>
+      <StatusIcon status={status} />
+      {STATUS_META[status].label}
+    </span>
   );
 }
 
 export function SeverityBadge({ severity }: { severity: Severity }) {
-  return severity === "high" ? (
-    <Badge variant="destructive-light" radius="full">▲ High</Badge>
-  ) : (
-    <Badge variant="warning-light" radius="full">◆ Medium</Badge>
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
+      <StatusIcon status={severity === "high" ? "down" : "watch"} />
+      {severity === "high" ? "High" : "Medium"}
+    </span>
   );
 }
 
+/** Change vs average. Only an adverse move of 10% or more is colored, so red always means "look here". */
 export function Delta({
   pct,
   upIsGood = true,
@@ -35,29 +42,22 @@ export function Delta({
   upIsGood?: boolean;
   className?: string;
 }) {
-  if (pct == null) return <span className="text-muted-foreground">–</span>;
-  const flat = Math.abs(pct) < 0.5;
-  const good = upIsGood ? pct >= 0 : pct <= 0;
+  if (pct == null) return <span className={cn("text-muted-foreground", className)}>–</span>;
+  const adverse = (upIsGood ? -pct : pct) >= 10;
   return (
-    <span
-      className={cn(
-        "tnum text-xs font-medium",
-        flat ? "text-muted-foreground" : good ? "text-delta-good" : "text-delta-bad",
-        className,
-      )}
-    >
-      {flat ? "± " : pct > 0 ? "▲ " : "▼ "}
+    <span className={cn("tnum", adverse ? "font-medium text-delta-bad" : "text-foreground", className)}>
+      {pct > 0 ? "+" : pct < 0 ? "−" : ""}
       {Math.abs(pct).toFixed(1)}%
     </span>
   );
 }
 
-const sparkConfig = { v: { label: "Value", color: "var(--oil)" } } satisfies ChartConfig;
+const sparkConfig = { v: { label: "Value", color: "var(--avg)" } } satisfies ChartConfig;
 
 /** shadcn ChartContainer sparkline: one series, no axes, end dot marks today. */
 export function Sparkline({
   values,
-  color = "var(--oil)",
+  color = "var(--avg)",
   className = "h-7 w-24",
   label,
 }: {
@@ -83,11 +83,11 @@ export function Sparkline({
           dataKey="v"
           type="monotone"
           stroke="var(--color-v)"
-          strokeWidth={1.5}
+          strokeWidth={1.25}
           isAnimationActive={false}
           dot={(p: { index?: number; cx?: number; cy?: number }) =>
             p.index === last ? (
-              <circle key="end" cx={p.cx} cy={p.cy} r={2.5} fill="var(--color-v)" stroke="var(--card)" strokeWidth={1.5} />
+              <circle key="end" cx={p.cx} cy={p.cy} r={2} fill="var(--foreground)" />
             ) : (
               <g key={p.index} />
             )
