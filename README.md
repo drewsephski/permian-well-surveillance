@@ -6,7 +6,7 @@ It tracks daily oil, gas and water for a field of Permian wells, compares each w
 
 > This is an independent project, not affiliated with Occidental Petroleum (Oxy) or any other operator. Every well in it is synthetic.
 
-**Status:** still building. The backend works and has 35 passing tests. The dashboard, Terraform and the AWS deploy are in progress.
+**Status:** the backend (35 tests), the dashboard, the Terraform and the GitHub Actions pipeline are done and run locally. The AWS deploy is next: [docs/AWS-SETUP.md](docs/AWS-SETUP.md) walks through it.
 
 ## Why the data is synthetic
 
@@ -14,10 +14,26 @@ Public Permian data from the Texas RRC and New Mexico OCD is monthly and mostly 
 
 ## How it works
 
-```
-EventBridge (daily) → ingest Lambda → Postgres (RDS) ← FastAPI on Lambda ← API Gateway ← CloudFront → React on S3
-                            ↓                ↑
-                        SQS queue → worker Lambda → Claude
+```mermaid
+flowchart LR
+  subgraph Daily["Every morning, 06:00 Central"]
+    EB[EventBridge Scheduler] --> ING[Ingest Lambda]
+    ING -- "summary job" --> Q[(SQS queue)]
+    Q --> WK[Worker Lambda]
+    Q -. "3 failures" .-> DLQ[(Dead-letter queue)]
+    WK --> CL[Claude API]
+  end
+  ING --> DB[(RDS PostgreSQL)]
+  WK --> DB
+  U((Engineer)) --> CF[CloudFront]
+  CF -- "/" --> S3[S3: React app]
+  CF -- "/api/*" --> GW[API Gateway]
+  GW --> API[FastAPI Lambda]
+  API --> DB
+  SM[Secrets Manager] -.-> API
+  SM -.-> ING
+  SM -.-> WK
+  GH[GitHub Actions] -- "OIDC role: terraform apply, S3 sync" --> CF
 ```
 
 Every morning a scheduled job loads the new day and recalculates alerts. It drops a job on an SQS queue, and a worker calls Claude and saves the summary. The React app reads everything through a read-only API. Secrets live in Secrets Manager, logs go to CloudWatch, infrastructure is Terraform, and GitHub Actions deploys through OIDC, so no AWS keys sit in the repo.
@@ -29,6 +45,16 @@ A few decisions I made on purpose:
 - The ingest catches up on any days it missed and is safe to run twice.
 - The public API has no write endpoints, since the demo has no login.
 - No Claude key? The worker writes a rule-based summary in the same format, so the dashboard still works.
+
+## The dashboard
+
+- **Morning summary** from Claude (or the rule-based fallback): the wells to look at first, the numbers behind each, likely causes and checks for that lift type.
+- **KPI tiles** for field oil, gas and water against their 30-day averages, plus counts of flagged and down wells.
+- **Map** of both sub-basins, with wells colored by status.
+- **Well table** you can filter (needs attention, downtime, all), sort and search.
+- **Well drawer**: oil, gas and water each charted against a dashed 30-day average, hours on production, alert history, and a table view of the same numbers.
+
+React 19, TypeScript, Tailwind v4, shadcn/ui (Base UI) and ReUI components, Recharts through shadcn's chart wrapper, MapLibre with CARTO basemaps. Light and dark themes.
 
 ## Run it locally
 
@@ -44,5 +70,17 @@ uv run pytest
 ```
 
 Set `ANTHROPIC_API_KEY` and run `local_run.py --force` to get a summary from Claude instead of the rule-based one.
+
+In a second terminal, start the dashboard (it proxies `/api` to the API on port 8000):
+
+```bash
+cd frontend
+pnpm install
+pnpm dev                              # http://localhost:5173
+```
+
+## Deploying
+
+Terraform lives in `infra/`. `infra/bootstrap` is run once by hand: it creates the state bucket and the GitHub OIDC deploy role. `infra/app` is everything else, applied by GitHub Actions on every push to `main` after the tests pass. [docs/AWS-SETUP.md](docs/AWS-SETUP.md) covers the budget alert, the SSO login, costs (about $18–19 a month gross, mostly the database, and $0 on the AWS Free plan credits) and teardown.
 
 Built with React, TypeScript, Tailwind, FastAPI, PostgreSQL, AWS (Lambda, RDS, SQS, EventBridge, S3, CloudFront) and Terraform. MIT licensed.

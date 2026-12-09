@@ -14,15 +14,28 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+import pg8000.exceptions
 import pg8000.native
 
-from .config import db_config
+from .config import _secret_json, db_config
 
 _CA_BUNDLE = Path(__file__).with_name("rds-global-bundle.pem")
 _local = threading.local()
 
 
 def _connect() -> pg8000.native.Connection:
+    try:
+        return _open()
+    except pg8000.exceptions.DatabaseError as exc:
+        # RDS rotates the managed master password (every 7 days by default). If the cached
+        # secret is stale, Postgres answers 28P01 (invalid password): re-read it and retry once.
+        if not (exc.args and isinstance(exc.args[0], dict) and exc.args[0].get("C") == "28P01"):
+            raise
+        _secret_json.cache_clear()
+        return _open()
+
+
+def _open() -> pg8000.native.Connection:
     cfg = db_config()
     ssl_context = None
     if cfg.ssl == "verify":
