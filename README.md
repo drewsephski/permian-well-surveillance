@@ -1,62 +1,48 @@
 # Permian Well Surveillance
 
-A daily well surveillance dashboard for oil and gas production engineers. It shows wells on a list and a map, compares each well's oil, gas and water to its trailing 30-day average, flags the wells that are underperforming, and writes an AI morning summary that explains which wells need attention and why.
+A production engineer's morning starts with one question: which of my wells are slipping, and why? This is my take on a dashboard that answers it fast.
 
-> **Independent demo, not affiliated with Occidental Petroleum (Oxy) or any other operator.** All well data is **synthetic**, generated to look like Permian Basin horizontal wells. No real operator data is used.
+It tracks daily oil, gas and water for a field of Permian wells, compares each well's last 3 days to its prior 30, and flags the ones that dropped off. Then Claude writes a short morning summary: which wells to look at first, what the numbers show, and what to check given how each well is produced (ESP, rod pump, gas lift or flowing).
 
-**Status:** in progress. The backend (API, scheduled ingest, flagging rules, AI summary worker, tests) works. The dashboard UI, Terraform and the AWS deployment are being built now.
+> This is an independent project, not affiliated with Occidental Petroleum (Oxy) or any other operator. Every well in it is synthetic.
 
-## What it does
-
-- **Exception-based surveillance.** Each well's last 3 days are compared to its prior 30 days. The app flags oil drops (15% or more is medium, 30% or more is high), gas drops, water-cut rises and downtime. Downtime hides that well's oil and gas drop flags for the same day, so one problem doesn't raise three alerts.
-- **AI morning summary.** A worker sends the day's flagged wells to Claude and stores a ranked briefing as JSON: the issue, the evidence, likely causes and the next checks for each well's lift type. Without an API key it writes a rule-based summary in the same format.
-- **Scheduled, idempotent ingest.** A daily job loads any new production days, recomputes alerts and queues the summary job. If a run is missed, the next one catches up, and running it twice changes nothing.
-
-## Architecture (target)
-
-```
-EventBridge Scheduler (daily)
-        │
-        ▼
-  Ingest Lambda ──► RDS PostgreSQL ◄── API Lambda (FastAPI) ◄── API Gateway ◄─┐
-        │                ▲                                                    │
-        ▼                │                                         CloudFront ┤
-     SQS queue ──► Worker Lambda ──► Claude API                               │
-                                                        S3 (React app) ◄──────┘
-Secrets Manager: DB credentials and API key · CloudWatch: logs and alarms
-Terraform: all infrastructure · GitHub Actions: tests, then deploy via OIDC (no stored AWS keys)
-```
-
-## Stack
-
-| Layer | Tech |
-|---|---|
-| Frontend | React, TypeScript, Vite, Tailwind CSS, Recharts, MapLibre |
-| API | Python, FastAPI, Mangum (on AWS Lambda) |
-| Database | PostgreSQL (Amazon RDS), plain SQL migrations |
-| Jobs | EventBridge Scheduler → Lambda → SQS → Lambda |
-| AI | Claude API with structured JSON output |
-| Infra / CI | Terraform, GitHub Actions with OIDC |
-
-## Run it locally
-
-Requires Docker, [uv](https://docs.astral.sh/uv/) and pnpm.
-
-```bash
-docker compose up -d                       # Postgres on localhost:5433
-cd backend
-uv sync
-uv run python scripts/local_run.py         # migrate, load 180 days of synthetic data, write the summary
-uv run uvicorn app.api:app --reload        # API on http://localhost:8000/api/docs
-uv run pytest                              # tests (the API tests use the local Postgres)
-```
-
-Set `ANTHROPIC_API_KEY` before `local_run.py --force` to get a Claude-written summary instead of the rule-based one.
+**Status:** still building. The backend works and has 35 passing tests. The dashboard, Terraform and the AWS deploy are in progress.
 
 ## Why the data is synthetic
 
-Public Permian production data (Texas Railroad Commission, New Mexico OCD) is reported monthly, mostly per lease. Surveillance runs on daily, per-well numbers, which operators don't publish. So the app generates wells that follow Arps hyperbolic decline curves, with gas-oil and water-oil ratios that rise over time, daily noise, and realistic events: unplanned downtime, ESP failures, rod pump wear, gas-lift problems, water breakthrough and paraffin. Each day's numbers depend only on the well and the date, so the same day always comes out the same.
+Public Permian data from the Texas RRC and New Mexico OCD is monthly and mostly reported by lease. Surveillance pretty much lives on daily, per-well numbers, and operators don't publish those. So I generate them. Each well follows an Arps decline curve, its gas and water ratios creep up as it ages, and it runs into the stuff engineers actually chase: downtime, ESP failures, rod pump wear, gas-lift problems, water breakthrough and paraffin. A given well on a given date always comes out the same, so the data is repeatable.
 
-## License
+## How it works
 
-[MIT](LICENSE)
+```
+EventBridge (daily) → ingest Lambda → Postgres (RDS) ← FastAPI on Lambda ← API Gateway ← CloudFront → React on S3
+                            ↓                ↑
+                        SQS queue → worker Lambda → Claude
+```
+
+Every morning a scheduled job loads the new day and recalculates alerts. It drops a job on an SQS queue, and a worker calls Claude and saves the summary. The React app reads everything through a read-only API. Secrets live in Secrets Manager, logs go to CloudWatch, infrastructure is Terraform, and GitHub Actions deploys through OIDC, so no AWS keys sit in the repo.
+
+A few decisions I made on purpose:
+
+- Comparing a 3-day average to the prior 30 days means one bad meter reading doesn't flag a well.
+- If a well is down, I skip its oil and gas drop alerts for that day. One dead well shouldn't fire three alerts.
+- The ingest catches up on any days it missed and is safe to run twice.
+- The public API has no write endpoints, since the demo has no login.
+- No Claude key? The worker writes a rule-based summary in the same format, so the dashboard still works.
+
+## Run it locally
+
+You'll need Docker, [uv](https://docs.astral.sh/uv/) and pnpm.
+
+```bash
+docker compose up -d                  # Postgres on localhost:5433
+cd backend
+uv sync
+uv run python scripts/local_run.py    # migrate, load 180 days of wells, write the summary
+uv run uvicorn app.api:app --reload   # API docs at http://localhost:8000/api/docs
+uv run pytest
+```
+
+Set `ANTHROPIC_API_KEY` and run `local_run.py --force` to get a summary from Claude instead of the rule-based one.
+
+Built with React, TypeScript, Tailwind, FastAPI, PostgreSQL, AWS (Lambda, RDS, SQS, EventBridge, S3, CloudFront) and Terraform. MIT licensed.
