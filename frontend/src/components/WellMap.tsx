@@ -124,7 +124,7 @@ export function WellMap({
           .setHTML(
             `<div style="font-weight:600">${p.name}</div>
              <div style="color:var(--muted-foreground)">${p.id} · ${p.lift}</div>
-             <div style="margin-top:4px"><span style="color:${meta.color}">${meta.icon}</span> ${meta.label}
+             <div style="margin-top:4px"><svg viewBox="0 0 12 12" width="10" height="10" style="display:inline" aria-hidden="true"><path d="${meta.shape}" fill="${meta.color}"/></svg> ${meta.label}
              · ${fmt(Number(p.oil))} bbl/d · ${change} vs 30d</div>`,
           )
           .addTo(m);
@@ -149,17 +149,9 @@ export function WellMap({
   }, [wells, selected]);
 
   return (
-    <div className="relative h-full min-h-[320px] overflow-hidden rounded-xl">
+    <div className="relative h-full overflow-hidden rounded-lg">
       {/* inline style: maplibre's unlayered .maplibregl-map {position: relative} beats Tailwind utilities */}
       <div ref={el} style={{ position: "absolute", inset: 0 }} aria-label="Map of wells colored by status" role="region" />
-      <div className="pointer-events-none absolute bottom-2 left-2 flex gap-3 rounded-md border bg-card/90 text-card-foreground px-2.5 py-1.5 text-[11px] backdrop-blur">
-        {(["down", "alert", "watch", "ok"] as const).map((s) => (
-          <span key={s} className="flex items-center gap-1">
-            <span style={{ color: STATUS_META[s].color }} aria-hidden>●</span>
-            {STATUS_META[s].label}
-          </span>
-        ))}
-      </div>
     </div>
   );
 }

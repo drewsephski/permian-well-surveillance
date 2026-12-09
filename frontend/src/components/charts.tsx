@@ -21,7 +21,7 @@ const dateTick = (v: string) => fmtDate(v);
 const dateLabel = (v: unknown) => fmtDate(String(v), { weekday: "short", year: "numeric" });
 
 /**
- * Daily rate as a soft area with the trailing 30-day average as a dashed line.
+ * Daily rate as a line over a faint area with the trailing 30-day average as a dashed line.
  * One measure per chart (small multiples), never a second y-axis.
  */
 export function RateChart({
@@ -42,17 +42,10 @@ export function RateChart({
     [metric]: { label: `${m.label} (${m.unit})`, color: m.color },
     ...(avgKey ? { [avgKey]: { label: "30-day avg", color: "var(--avg)" } } : {}),
   } satisfies ChartConfig;
-  const gid = `fill-${metric}`;
 
   return (
     <ChartContainer config={config} className={className} initialDimension={{ width: 600, height: 150 }}>
       <ComposedChart data={data} margin={{ top: 6, right: 4, bottom: 0, left: 0 }}>
-        <defs>
-          <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor={`var(--color-${metric})`} stopOpacity={0.28} />
-            <stop offset="95%" stopColor={`var(--color-${metric})`} stopOpacity={0.02} />
-          </linearGradient>
-        </defs>
         <CartesianGrid vertical={false} />
         <XAxis
           dataKey="date"
@@ -92,8 +85,9 @@ export function RateChart({
           dataKey={metric}
           type="monotone"
           stroke={`var(--color-${metric})`}
-          strokeWidth={2}
-          fill={`url(#${gid})`}
+          strokeWidth={1.5}
+          fill={`var(--color-${metric})`}
+          fillOpacity={0.06}
           isAnimationActive={false}
           activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }}
         />
@@ -102,7 +96,7 @@ export function RateChart({
             dataKey={avgKey}
             type="monotone"
             stroke={`var(--color-${avgKey})`}
-            strokeWidth={1.5}
+            strokeWidth={1.25}
             strokeDasharray="4 3"
             dot={false}
             isAnimationActive={false}

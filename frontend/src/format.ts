@@ -41,11 +41,11 @@ export function relTime(iso: string) {
   return `${Math.round(h / 24)} days ago`;
 }
 
-export const STATUS_META: Record<Status, { label: string; color: string; icon: string; rank: number }> = {
-  down: { label: "Down", color: "var(--status-critical)", icon: "■", rank: 3 },
-  alert: { label: "Alert", color: "var(--status-serious)", icon: "▲", rank: 2 },
-  watch: { label: "Watch", color: "var(--status-warning)", icon: "◆", rank: 1 },
-  ok: { label: "Normal", color: "var(--status-good)", icon: "●", rank: 0 },
+export const STATUS_META: Record<Status, { label: string; color: string; shape: string; rank: number }> = {
+  down: { label: "Down", color: "var(--status-critical)", shape: "M2 2h8v8H2z", rank: 3 },
+  alert: { label: "Alert", color: "var(--status-serious)", shape: "M6 1.5 11 10.5H1z", rank: 2 },
+  watch: { label: "Watch", color: "var(--status-warning)", shape: "M6 .8 11.2 6 6 11.2 .8 6z", rank: 1 },
+  ok: { label: "Normal", color: "var(--status-good)", shape: "M6 2a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", rank: 0 },
 };
 
 export const ALERT_LABEL: Record<AlertKind, string> = {

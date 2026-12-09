@@ -79,11 +79,11 @@ export function WellTable({
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
+      <div className="flex flex-wrap items-center gap-2 pb-2">
         <ToggleGroup
-          variant="outline"
           size="sm"
-          spacing={0}
+          spacing={1}
+          className="-ml-2.5"
           value={[filter]}
           onValueChange={(v: string[]) => v[0] && setFilter(v[0] as Filter)}
           aria-label="Filter wells"
@@ -125,6 +125,8 @@ export function WellTable({
         </div>
       </div>
 
+      {/* rows bleed 12px past the text column so hover and selection have breathing room */}
+      <div className="-mx-3">
       <Table className="min-w-[1080px] text-[13px]">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -132,7 +134,7 @@ export function WellTable({
               <TableHead
                 key={c.label}
                 title={c.title}
-                className={cn("h-9 text-[11px] text-muted-foreground first:pl-4 last:pr-4", c.align === "right" && "text-right")}
+                className={cn("h-9 text-xs font-normal text-muted-foreground first:pl-3 last:pr-3", c.align === "right" && "text-right")}
                 aria-sort={c.key && sort.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
               >
                 {c.key ? (
@@ -176,14 +178,14 @@ export function WellTable({
                 tabIndex={0}
                 aria-selected={isSel}
                 data-state={isSel ? "selected" : undefined}
-                className="cursor-pointer focus-visible:bg-muted/60 focus-visible:outline-none"
+                className="cursor-pointer focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               >
-                <TableCell className="pl-4">
+                <TableCell className="pl-3">
                   <StatusBadge status={w.status} />
                 </TableCell>
                 <TableCell>
                   <div className="font-medium">{w.name}</div>
-                  <div className="text-[11px] text-muted-foreground">{w.id}</div>
+                  <div className="text-xs text-muted-foreground">{w.id}</div>
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">
                   <div className="text-foreground/80">
@@ -201,7 +203,7 @@ export function WellTable({
                 <TableCell className="tnum text-right">
                   {w.water_cut != null ? `${w.water_cut.toFixed(0)}%` : "–"}
                   {wcRise != null && Math.abs(wcRise) >= 3 && (
-                    <div className={cn("text-[11px]", wcRise > 0 ? "text-delta-bad" : "text-delta-good")}>
+                    <div className={cn("text-xs", wcRise >= 8 ? "text-delta-bad" : "text-muted-foreground")}>
                       {fmtPct(wcRise).replace("%", " pts")}
                     </div>
                   )}
@@ -214,7 +216,7 @@ export function WellTable({
                 <TableCell>
                   <Sparkline values={w.spark} label={`${w.name} oil, last 30 days`} />
                 </TableCell>
-                <TableCell className="max-w-[300px] pr-4 text-xs whitespace-normal text-muted-foreground">
+                <TableCell className="max-w-[300px] pr-3 text-xs whitespace-normal text-muted-foreground">
                   {w.alerts.length ? (
                     <span className="line-clamp-2" title={w.alerts.map((a) => a.message).join("\n")}>
                       <span className="text-foreground/85">{w.alerts[0].message}</span>
@@ -236,6 +238,7 @@ export function WellTable({
           )}
         </TableBody>
       </Table>
+      </div>
     </div>
   );
 }
