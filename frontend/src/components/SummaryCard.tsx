@@ -3,18 +3,24 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Summary } from "@/api";
+import { Spinner } from "@/components/ui/spinner";
+import type { ApiError, Summary } from "@/api";
 import { fmtDate, fmtTime } from "@/format";
 import { cn } from "@/lib/utils";
 import { SeverityBadge } from "./domain";
+import { ErrorState, LoadingLabel } from "./states";
 
 export function SummaryCard({
   summary,
   loading,
+  error,
+  onRetry,
   onSelectWell,
 }: {
   summary?: Summary | null;
   loading: boolean;
+  error?: ApiError;
+  onRetry?: () => void;
   onSelectWell: (id: string) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -29,36 +35,56 @@ export function SummaryCard({
           {summary?.completed_at
             ? `${isAi ? "AI summary" : "Rule-based summary"} for ${fmtDate(summary.summary_date)}, written ${fmtTime(summary.completed_at)}`
             : summary?.status === "queued"
-              ? `Queued for ${fmtDate(summary.summary_date)}`
+              ? `Being written for ${fmtDate(summary.summary_date)}`
               : summary
                 ? `Production day ${fmtDate(summary.summary_date)}`
                 : "Written each morning after the scheduled ingest"}
         </CardDescription>
       </CardHeader>
 
-      <CardContent>
-          {loading && !summary && (
-            <div className="space-y-2 pb-2">
-              <Skeleton className="h-5 w-4/5" />
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-20 w-full" />
-              <Skeleton className="h-20 w-full" />
+      <CardContent aria-busy={loading && !summary}>
+          {error && (
+            <ErrorState title="The summary couldn't load" error={error} onRetry={onRetry} retrying={loading} />
+          )}
+          {loading && !summary && !error && (
+            <div className="pb-2">
+              <LoadingLabel>Loading the morning summary…</LoadingLabel>
+              <Skeleton className="h-6 w-11/12" />
+              <Skeleton className="mt-2 h-6 w-3/5" />
+              <Skeleton className="mt-4 h-4 w-4/5" />
+              <div className="mt-5 divide-y border-y">
+                {[0, 1].map((i) => (
+                  <div key={i} className="py-3.5">
+                    <Skeleton className="h-4 w-2/5" />
+                    <Skeleton className="mt-2 h-4 w-full" />
+                    <Skeleton className="mt-1.5 h-4 w-2/3" />
+                  </div>
+                ))}
+              </div>
             </div>
           )}
           {summary?.status === "queued" && !c && (
-            <p className="text-sm text-muted-foreground">
-              The summary job is in the SQS queue. The worker usually finishes within a minute of the ingest.
+            <p role="status" className="flex items-start gap-2.5 text-sm leading-relaxed text-muted-foreground">
+              <Spinner className="mt-1 size-3.5 shrink-0" />
+              <span>
+                <span className="text-foreground">Writing today's summary.</span> It usually lands within a minute
+                of the ingest, and this card updates by itself.
+              </span>
             </p>
           )}
           {summary?.status === "failed" && (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm leading-relaxed text-muted-foreground">
               Today's summary failed to generate and will be retried. The well table is still current.
             </p>
           )}
-          {!loading && !summary && <p className="text-sm text-muted-foreground">No summary yet.</p>}
+          {!loading && !error && !summary && (
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              No summary for this production day yet. One is written each morning after the scheduled ingest.
+            </p>
+          )}
 
           {c && (
-            <div>
+            <div className="settle-in">
               <p className="text-xl leading-snug font-medium tracking-tight text-balance">{c.headline}</p>
               {c.field_status && (
                 <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{c.field_status}</p>
@@ -78,7 +104,7 @@ export function SummaryCard({
                           <div className="min-w-0 flex-1">
                             <div className="flex items-baseline justify-between gap-3">
                               <button
-                                className="text-left text-[13px] font-medium underline-offset-4 hover:underline"
+                                className="text-left text-[13px] font-medium rounded-sm outline-none underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                                 onClick={() => onSelectWell(p.well_id)}
                               >
                                 {p.well_name}
@@ -134,7 +160,7 @@ export function SummaryCard({
                   <ul className="space-y-1">
                     {c.watchlist.map((w) => (
                       <li key={w.well_id} className="text-[13px] leading-snug">
-                        <button className="font-medium underline-offset-4 hover:underline" onClick={() => onSelectWell(w.well_id)}>
+                        <button className="font-medium rounded-sm outline-none underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onSelectWell(w.well_id)}>
                           {w.well_id}
                         </button>{" "}
                         <span className="text-muted-foreground">{w.note}</span>

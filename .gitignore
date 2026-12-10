@@ -32,3 +32,6 @@ infra/**/terraform.tfvars
 .claude/
 *.tsbuildinfo
 infra/**/backend.hcl
+
+# Vercel
+.vercel

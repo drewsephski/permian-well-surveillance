@@ -4,7 +4,9 @@ import "maplibre-gl/dist/maplibre-gl.css";
 // MapLibre finds its worker relative to its own module URL, which Vite's bundling moves.
 // Point it at the worker file explicitly so dev and production builds both resolve it.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import type { WellRow } from "@/api";
 import { fmt, STATUS_META } from "@/format";
 
@@ -42,11 +44,14 @@ function toGeoJSON(wells: WellRow[], selected: string | null): FeatureCollection
 
 export function WellMap({
   wells,
+  wellsState = "ready",
   selected,
   onSelect,
   theme,
 }: {
   wells: WellRow[];
+  /** Where the well list is: the basemap can be up before the wells are. */
+  wellsState?: "loading" | "error" | "ready";
   selected: string | null;
   onSelect: (id: string) => void;
   theme: "light" | "dark";
@@ -57,10 +62,12 @@ export function WellMap({
   data.current = { wells, selected };
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const [basemap, setBasemap] = useState<"loading" | "error" | "ready">("loading");
 
   // create the map once per theme (style swap re-adds layers)
   useEffect(() => {
     if (!el.current) return;
+    setBasemap("loading");
     const m = new maplibregl.Map({
       container: el.current,
       style: STYLES[theme],
@@ -72,10 +79,15 @@ export function WellMap({
     });
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     map.current = m;
-    m.on("error", (e) => console.error("[map]", e.error?.message ?? e));
+    m.on("error", (e) => {
+      console.error("[map]", e.error?.message ?? e);
+      // an error before the style has loaded means there is no basemap to draw on
+      if (!m.isStyleLoaded()) setBasemap((s) => (s === "loading" ? "error" : s));
+    });
     const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
 
     m.on("load", () => {
+      setBasemap("ready");
       const statusColor: maplibregl.ExpressionSpecification = [
         "match", ["get", "status"],
         "down", cssVar("--status-critical"),
@@ -151,7 +163,34 @@ export function WellMap({
   return (
     <div className="relative h-full overflow-hidden rounded-lg">
       {/* inline style: maplibre's unlayered .maplibregl-map {position: relative} beats Tailwind utilities */}
-      <div ref={el} style={{ position: "absolute", inset: 0 }} aria-label="Map of wells colored by status" role="region" />
+      <div
+        ref={el}
+        style={{ position: "absolute", inset: 0 }}
+        aria-label="Map of wells colored by status"
+        aria-busy={basemap === "loading" || wellsState === "loading"}
+        role="region"
+      />
+      {basemap === "loading" && <Skeleton className="absolute inset-0 rounded-none" />}
+      {basemap === "error" && (
+        <div className="absolute inset-0 grid place-items-center bg-muted p-6 text-center text-sm text-muted-foreground">
+          The basemap couldn't load. The well table below has the same wells.
+        </div>
+      )}
+      {basemap === "ready" && wellsState !== "ready" && (
+        <div
+          role="status"
+          className="absolute top-2.5 left-2.5 flex items-center gap-2 rounded-lg border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground"
+        >
+          {wellsState === "loading" ? (
+            <>
+              <Spinner className="size-3.5 text-muted-foreground" />
+              Loading wells…
+            </>
+          ) : (
+            "Wells couldn't load"
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -40,7 +40,7 @@ def _as_of(requested: date | None) -> date:
 
 
 def _cached(payload, max_age: int = 300) -> JSONResponse:
-    # Data changes once a day, so let CloudFront and the browser cache briefly.
+    # Data changes once a day, so let the CDN and the browser cache briefly.
     return JSONResponse(payload, headers={"Cache-Control": f"public, max-age={max_age}"})
 
 

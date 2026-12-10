@@ -1,0 +1,22 @@
+# Allowlist: only the two services and vercel.json are uploaded. Everything else at the
+# repo root (private notes, local env files, Terraform, docs) stays off Vercel.
+/*
+!/vercel.json
+!/frontend
+!/backend
+
+# Build output, caches and local environments inside the services
+node_modules
+dist
+*.tsbuildinfo
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.DS_Store
+.env
+.env.*
+/backend/build
+/backend/tests
+/backend/scripts

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export type Status = "ok" | "watch" | "alert" | "down";
 export type Severity = "high" | "medium";
@@ -108,34 +108,132 @@ export interface Summary {
   completed_at: string | null;
 }
 
+/** A failed request, with the HTTP status when the server answered at all. */
+export class ApiError extends Error {
+  status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+const TIMEOUT_MS = 20_000;
 const cache = new Map<string, Promise<unknown>>();
 
-export function getJson<T>(path: string): Promise<T> {
-  if (!cache.has(path)) {
-    const p = fetch(path).then(async (r) => {
-      if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
-      return r.json();
+async function request<T>(path: string, fresh: boolean): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(path, {
+      // a hung request should become an error the user can retry, not a skeleton that never ends
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      cache: fresh ? "no-cache" : "default",
     });
-    p.catch(() => cache.delete(path));
+  } catch (e) {
+    const timedOut = e instanceof DOMException && e.name === "TimeoutError";
+    throw new ApiError(timedOut ? "The request timed out" : "Couldn't reach the server");
+  }
+  if (!r.ok) {
+    const detail = await r
+      .json()
+      .then((b: { detail?: unknown }) => (typeof b.detail === "string" ? b.detail : null))
+      .catch(() => null);
+    throw new ApiError(detail ?? `The server answered ${r.status}`, r.status);
+  }
+  return r.json();
+}
+
+/** One in-flight or settled request per path, shared by every caller. `fresh` replaces it. */
+export function getJson<T>(path: string, fresh = false): Promise<T> {
+  if (fresh || !cache.has(path)) {
+    const p = request<T>(path, fresh);
+    p.catch(() => cache.get(path) === p && cache.delete(path));
     cache.set(path, p);
   }
   return cache.get(path) as Promise<T>;
 }
 
-export function useApi<T>(path: string | null) {
-  const [state, setState] = useState<{ data?: T; error?: string; loading: boolean }>({
+export interface ApiState<T> {
+  data?: T;
+  error?: ApiError;
+  /** A request is in flight: the first load, a retry, or a load for a new path. */
+  loading: boolean;
+  /** Fetch again, skipping the cache. Does nothing while a request is already in flight. */
+  retry: () => void;
+}
+
+/**
+ * Fetch JSON for `path` (null = wait). `pollWhile` re-fetches every `pollMs` for as long as it
+ * returns true for the latest data, e.g. while a summary job is still queued.
+ */
+export function useApi<T>(
+  path: string | null,
+  opts: { pollWhile?: (data: T) => boolean; pollMs?: number } = {},
+): ApiState<T> {
+  const [state, setState] = useState<{ path: string | null; data?: T; error?: ApiError; loading: boolean }>({
+    path,
     loading: !!path,
   });
+  const [attempt, setAttempt] = useState(0);
+  const inFlight = useRef(false);
+  const lastAttempt = useRef(0);
+  const { pollWhile, pollMs = 5000 } = opts;
+  const pollRef = useRef(pollWhile);
+  pollRef.current = pollWhile;
+
   useEffect(() => {
     if (!path) return;
     let live = true;
-    setState((s) => ({ data: s.data, loading: true }));
-    getJson<T>(path)
-      .then((data) => live && setState({ data, loading: false }))
-      .catch((e: Error) => live && setState({ error: e.message, loading: false }));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const fresh = attempt !== lastAttempt.current;
+    lastAttempt.current = attempt;
+
+    let polls = 0;
+    const pollAgain = () => {
+      // stop after ~5 minutes so a job that never finishes doesn't poll forever
+      if (polls++ < 60) timer = setTimeout(() => (document.hidden ? pollAgain() : load(true, true)), pollMs);
+    };
+
+    const load = (skipCache: boolean, quiet: boolean) => {
+      inFlight.current = true;
+      // keep what's on screen while re-fetching the same path; drop it when the path changes
+      // (a retry also keeps the error, so its button can show progress instead of the view flickering)
+      if (!quiet)
+        setState((s) => (s.path === path ? { ...s, loading: true } : { path, loading: true }));
+      getJson<T>(path, skipCache)
+        .then((data) => {
+          if (!live) return;
+          setState({ path, data, loading: false });
+          if (pollRef.current?.(data)) pollAgain();
+        })
+        .catch((error: ApiError) => {
+          if (!live) return;
+          if (quiet) pollAgain(); // a failed background poll keeps the data already shown
+          else setState({ path, error, loading: false });
+        })
+        .finally(() => {
+          if (live) inFlight.current = false;
+        });
+    };
+    load(fresh, false);
+
     return () => {
       live = false;
+      inFlight.current = false;
+      clearTimeout(timer);
     };
-  }, [path]);
-  return state;
+  }, [path, attempt, pollMs]);
+
+  const retry = useCallback(() => {
+    if (!inFlight.current) setAttempt((n) => n + 1);
+  }, []);
+
+  // a state left over from the previous path must not leak into this render
+  const fresh = state.path === path;
+  return {
+    data: fresh ? state.data : undefined,
+    error: fresh ? state.error : undefined,
+    loading: fresh ? state.loading : !!path,
+    retry,
+  };
 }

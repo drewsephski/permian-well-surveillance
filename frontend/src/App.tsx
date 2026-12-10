@@ -9,6 +9,7 @@ import { FieldTrend } from "@/components/FieldTrend";
 import { KpiTiles } from "@/components/KpiTiles";
 import { Pipeline } from "@/components/Pipeline";
 import { SummaryCard } from "@/components/SummaryCard";
+import { ErrorState } from "@/components/states";
 import { WellDrawer } from "@/components/WellDrawer";
 import { WellTable } from "@/components/WellTable";
 import { fmtDate, relTime, STATUS_META } from "@/format";
@@ -50,8 +51,12 @@ export default function App() {
   const overview = useApi<Overview>("/api/overview");
   const asOf = overview.data?.as_of;
   const wells = useApi<{ wells: WellRow[] }>(asOf ? `/api/wells?date=${asOf}` : null);
-  const summary = useApi<{ summary: Summary | null }>(asOf ? `/api/summary?date=${asOf}` : null);
+  const summary = useApi<{ summary: Summary | null }>(asOf ? `/api/summary?date=${asOf}` : null, {
+    // the worker usually finishes within a minute of the ingest: pick the result up without a reload
+    pollWhile: (d) => d.summary?.status === "queued",
+  });
   const rows = wells.data?.wells ?? [];
+  const failed = !!overview.error && !overview.data;
   const selectedRow = rows.find((w) => w.id === selected);
 
   useEffect(() => {
@@ -68,8 +73,8 @@ export default function App() {
             <div className="min-w-0">
               <h1 className="text-[15px] leading-snug font-medium">Permian Well Surveillance</h1>
               <p className="text-xs text-muted-foreground">
-                {asOf ? fmtDate(asOf, { weekday: "short", year: "numeric" }) : "Loading…"} · Independent demo, synthetic
-                data
+                {asOf ? fmtDate(asOf, { weekday: "short", year: "numeric" }) : failed ? "Data unavailable" : "Loading…"}{" "}
+                · Independent demo, synthetic data
               </p>
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
@@ -91,18 +96,34 @@ export default function App() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-[1280px] space-y-14 px-4 pt-8 pb-14 sm:px-8 sm:pt-10">
-          {overview.error && (
-            <p role="alert" className="text-sm text-destructive">
-              The API isn't responding ({overview.error}). Try again in a minute.
-            </p>
-          )}
-
+        <main
+          className="mx-auto max-w-[1280px] space-y-14 px-4 pt-8 pb-14 sm:px-8 sm:pt-10"
+          aria-busy={overview.loading && !overview.data}
+        >
+          {failed ? (
+            // Everything below hangs off the overview, so one message replaces the whole dashboard
+            // instead of five skeletons that would pulse forever.
+            <ErrorState
+              align="center"
+              className="mx-auto max-w-sm py-24"
+              title="The dashboard couldn't load"
+              error={overview.error}
+              onRetry={overview.retry}
+              retrying={overview.loading}
+            />
+          ) : (
+            <>
           <KpiTiles data={overview.data} />
 
           <div className="grid gap-x-12 gap-y-14 lg:grid-cols-12">
             <div className="lg:col-span-5">
-              <SummaryCard summary={summary.data?.summary} loading={summary.loading || !asOf} onSelectWell={setSelected} />
+              <SummaryCard
+                summary={summary.data?.summary}
+                loading={summary.loading || !asOf}
+                error={summary.data ? undefined : summary.error}
+                onRetry={summary.retry}
+                onSelectWell={setSelected}
+              />
             </div>
             <Card className="lg:col-span-7 lg:self-start">
               <CardHeader>
@@ -112,7 +133,13 @@ export default function App() {
               <CardContent className="space-y-3">
                 <div className="h-[360px] sm:h-[440px]">
                   <Suspense fallback={<Skeleton className="h-full" />}>
-                    <WellMap wells={rows} selected={selected} onSelect={setSelected} theme={theme} />
+                    <WellMap
+                      wells={rows}
+                      wellsState={wells.data ? "ready" : wells.error ? "error" : "loading"}
+                      selected={selected}
+                      onSelect={setSelected}
+                      theme={theme}
+                    />
                   </Suspense>
                 </div>
                 <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground" aria-label="Map colors">
@@ -136,20 +163,30 @@ export default function App() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {wells.data ? (
-                <WellTable wells={rows} selected={selected} onSelect={setSelected} />
+              {wells.error && !wells.data ? (
+                <ErrorState
+                  className="py-6"
+                  title="The well list couldn't load"
+                  error={wells.error}
+                  onRetry={wells.retry}
+                  retrying={wells.loading}
+                />
               ) : (
-                <div className="space-y-2">
-                  {Array.from({ length: 6 }, (_, i) => (
-                    <Skeleton key={i} className="h-10" />
-                  ))}
-                </div>
+                <WellTable
+                  wells={rows}
+                  loading={!wells.data}
+                  expectedRows={overview.data?.flagged_wells}
+                  selected={selected}
+                  onSelect={setSelected}
+                />
               )}
             </CardContent>
           </Card>
 
           <FieldTrend data={overview.data} />
           <Pipeline />
+            </>
+          )}
         </main>
 
         <footer className="mx-auto max-w-[1280px] px-4 pb-10 text-xs leading-relaxed text-muted-foreground sm:px-8">
@@ -162,7 +199,13 @@ export default function App() {
           </div>
         </footer>
 
-        <WellDrawer wellId={selected} row={selectedRow} asOf={asOf} onClose={() => setSelected(null)} />
+        <WellDrawer
+          wellId={failed ? null : selected}
+          row={selectedRow}
+          rowPending={!wells.data && !wells.error}
+          asOf={asOf}
+          onClose={() => setSelected(null)}
+        />
       </div>
     </TooltipProvider>
   );
