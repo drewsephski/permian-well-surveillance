@@ -1,7 +1,9 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Overview } from "@/api";
 import { fmt } from "@/format";
+import { cn } from "@/lib/utils";
 import { Delta } from "./domain";
+import { LoadingLabel } from "./states";
 
 function pct(today: number | null, avg: number | null) {
   return today == null || !avg ? null : (100 * (today - avg)) / avg;
@@ -46,8 +48,14 @@ export function KpiTiles({ data }: { data?: Overview }) {
   if (!data) {
     return (
       <div className={GRID}>
+        <LoadingLabel>Loading field totals…</LoadingLabel>
         {Array.from({ length: 5 }, (_, i) => (
-          <Skeleton key={i} className="h-[78px]" />
+          // the same three lines as a tile (label, value, note) at the same height, so nothing shifts
+          <div key={i} className="h-[83.5px] min-w-0 last:col-span-2 sm:last:col-span-1" aria-hidden>
+            <Skeleton className="mt-1 h-3 w-16" />
+            <Skeleton className="mt-3.5 h-7 w-28" />
+            <Skeleton className="mt-3 h-3 w-24" />
+          </div>
         ))}
       </div>
     );
@@ -55,7 +63,7 @@ export function KpiTiles({ data }: { data?: Overview }) {
   const { today, avg_30d: avg } = data;
   const wc = today.oil != null && today.water != null ? (100 * today.water) / (today.oil + today.water) : null;
   return (
-    <dl className={GRID}>
+    <dl className={cn(GRID, "settle-in")}>
       <Kpi label="Oil" value={fmt(today.oil)} unit="bbl/d" delta={pct(today.oil, avg.oil)} note="vs 30-day avg" />
       <Kpi label="Gas" value={fmt(today.gas)} unit="mcf/d" delta={pct(today.gas, avg.gas)} note="vs 30-day avg" />
       <Kpi

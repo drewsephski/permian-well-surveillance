@@ -19,13 +19,16 @@ export function FieldTrend({ data }: { data?: Overview }) {
     <Card>
       <CardHeader className="max-sm:flex max-sm:flex-col">
         <CardTitle>Field production, 120 days</CardTitle>
-        <CardDescription>Sum of all {data?.wells ?? ""} wells · dashed line is the 30-day average</CardDescription>
+        <CardDescription>
+          Sum of all {data ? `${data.wells} ` : ""}wells · dashed line is the 30-day average
+        </CardDescription>
         <CardAction className="max-sm:mt-1 max-sm:-ml-2.5">
           <ToggleGroup
             size="sm"
             spacing={1}
             value={[metric]}
             onValueChange={(v: string[]) => v[0] && setMetric(v[0] as Metric)}
+            disabled={!data}
             aria-label="Stream"
           >
             {(Object.keys(METRIC) as Metric[]).map((m) => (
@@ -39,7 +42,7 @@ export function FieldTrend({ data }: { data?: Overview }) {
       </CardHeader>
       <CardContent>
         {data ? (
-          <RateChart data={series} metric={metric} avgKey="avg30" className="h-[260px] w-full" />
+          <RateChart data={series} metric={metric} avgKey="avg30" className="settle-in h-[260px] w-full" />
         ) : (
           <Skeleton className="h-[260px]" />
         )}

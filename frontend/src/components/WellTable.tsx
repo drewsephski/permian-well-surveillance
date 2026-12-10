@@ -1,6 +1,7 @@
 import { ArrowDownIcon, ArrowUpIcon, SearchIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -8,6 +9,7 @@ import type { WellRow } from "@/api";
 import { fmt, fmtPct, STATUS_META } from "@/format";
 import { cn } from "@/lib/utils";
 import { Delta, Sparkline, StatusBadge } from "./domain";
+import { LoadingLabel } from "./states";
 
 type Filter = "all" | "attention" | "down";
 type Basin = "all" | "Midland" | "Delaware";
@@ -32,12 +34,40 @@ const BASINS = [
   { value: "Delaware", label: "Delaware Basin" },
 ];
 
+/** Bars shaped like a real row, so the table doesn't jump when the data lands. */
+function SkeletonRow() {
+  return (
+    <TableRow className="hover:bg-transparent" aria-hidden>
+      <TableCell className="pl-3"><Skeleton className="h-4 w-16" /></TableCell>
+      <TableCell>
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="mt-1.5 h-3 w-20" />
+      </TableCell>
+      <TableCell>
+        <Skeleton className="h-3 w-36" />
+        <Skeleton className="mt-1.5 h-3 w-28" />
+      </TableCell>
+      {Array.from({ length: 5 }, (_, i) => (
+        <TableCell key={i}><Skeleton className="ml-auto h-4 w-10" /></TableCell>
+      ))}
+      <TableCell><Skeleton className="h-7 w-[120px]" /></TableCell>
+      <TableCell className="pr-3"><Skeleton className="h-3 w-48" /></TableCell>
+    </TableRow>
+  );
+}
+
 export function WellTable({
   wells,
+  loading = false,
+  expectedRows,
   selected,
   onSelect,
 }: {
   wells: WellRow[];
+  /** Wells are still on their way: filters are disabled and rows are placeholders. */
+  loading?: boolean;
+  /** How many rows the default filter will show, when the overview already knows. */
+  expectedRows?: number;
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
@@ -86,6 +116,7 @@ export function WellTable({
           className="-ml-2.5"
           value={[filter]}
           onValueChange={(v: string[]) => v[0] && setFilter(v[0] as Filter)}
+          disabled={loading}
           aria-label="Filter wells"
         >
           {(
@@ -97,11 +128,11 @@ export function WellTable({
           ).map(([key, label]) => (
             <ToggleGroupItem key={key} value={key} className="px-2.5 text-xs">
               {label}
-              <span className="tnum text-muted-foreground">{counts[key]}</span>
+              {!loading && <span className="tnum text-muted-foreground">{counts[key]}</span>}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <Select items={BASINS} value={basin} onValueChange={(v) => v && setBasin(v as Basin)}>
+        <Select items={BASINS} value={basin} onValueChange={(v) => v && setBasin(v as Basin)} disabled={loading}>
           <SelectTrigger size="sm" className="text-xs" aria-label="Sub-basin">
             <SelectValue />
           </SelectTrigger>
@@ -118,6 +149,7 @@ export function WellTable({
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
+            disabled={loading}
             placeholder="Search well, county, formation…"
             className="h-7 pl-8 text-xs"
             aria-label="Search wells"
@@ -126,7 +158,8 @@ export function WellTable({
       </div>
 
       {/* rows bleed 12px past the text column so hover and selection have breathing room */}
-      <div className="-mx-3">
+      <div className="-mx-3" aria-busy={loading}>
+      {loading && <LoadingLabel>Loading wells…</LoadingLabel>}
       <Table className="min-w-[1080px] text-[13px]">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -139,7 +172,11 @@ export function WellTable({
               >
                 {c.key ? (
                   <button
-                    className={cn("inline-flex items-center gap-1 hover:text-foreground", c.align === "right" && "flex-row-reverse")}
+                    disabled={loading}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none",
+                      c.align === "right" && "flex-row-reverse",
+                    )}
                     onClick={() =>
                       setSort((s) => ({
                         key: c.key!,
@@ -162,6 +199,8 @@ export function WellTable({
           </TableRow>
         </TableHeader>
         <TableBody>
+          {loading &&
+            Array.from({ length: Math.min(Math.max(expectedRows ?? 3, 1), 8) }, (_, i) => <SkeletonRow key={i} />)}
           {rows.map((w) => {
             const isSel = w.id === selected;
             const wcRise = w.water_cut != null && w.water_cut_30d != null ? w.water_cut - w.water_cut_30d : null;
@@ -229,10 +268,26 @@ export function WellTable({
               </TableRow>
             );
           })}
-          {rows.length === 0 && (
+          {!loading && rows.length === 0 && (
             <TableRow className="hover:bg-transparent">
               <TableCell colSpan={COLS.length} className="py-10 text-center text-sm text-muted-foreground">
-                No wells match these filters.
+                {filter === "attention" && basin === "all" && !q.trim() ? (
+                  "No wells need attention today."
+                ) : (
+                  <>
+                    No wells match these filters.{" "}
+                    <button
+                      className="font-medium text-foreground underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring"
+                      onClick={() => {
+                        setFilter("all");
+                        setBasin("all");
+                        setQ("");
+                      }}
+                    >
+                      Show all wells
+                    </button>
+                  </>
+                )}
               </TableCell>
             </TableRow>
           )}

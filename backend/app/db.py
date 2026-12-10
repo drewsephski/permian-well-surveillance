@@ -41,6 +41,9 @@ def _open() -> pg8000.native.Connection:
     if cfg.ssl == "verify":
         # Verify the server certificate against Amazon's RDS CA bundle (downloaded at build).
         ssl_context = ssl.create_default_context(cafile=str(_CA_BUNDLE))
+    elif cfg.ssl == "system":
+        # Managed Postgres with a publicly trusted certificate (Neon): verify with the system CAs.
+        ssl_context = ssl.create_default_context()
     elif cfg.ssl == "require":
         ssl_context = ssl.create_default_context()
         ssl_context.check_hostname = False
