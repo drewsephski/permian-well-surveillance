@@ -92,3 +92,31 @@ def test_rules_summary_matches_schema_keys():
     assert "180 bbl/d" in out["headline"]
     item_keys = set(summary.SUMMARY_SCHEMA["properties"]["priorities"]["items"]["required"])
     assert set(out["priorities"][0]) == item_keys
+
+
+def test_rules_summary_fits_the_lift_type():
+    p = summary.rules_summary(CTX)["priorities"][0]
+    assert p["issue"] == "Oil drop (ESP)"
+    assert "180 bbl/d deferred" in p["evidence"]
+    assert any("intake pressure" in c for c in p["suggested_checks"])
+    assert len(p["likely_causes"]) == 3
+
+
+def test_playbook_covers_every_lift_type_and_alert():
+    from app.synthetic import EVENT_TYPES
+
+    for lift in EVENT_TYPES:
+        for kind in ("downtime", "oil_drop", "gas_drop", "water_cut_rise"):
+            causes, checks = summary.playbook(lift, kind)
+            assert causes and checks, (lift, kind)
+    # an unknown lift type still gets a next step, with no invented causes
+    assert summary.playbook("Plunger", "oil_drop") == ([], summary._GENERIC[1])
+
+
+def test_rules_summary_headline_singular_and_field_streams():
+    ctx = {**CTX, "field": {"oil_today": 9000.0, "oil_30d": 9500.0, "gas_today": 33000.0, "gas_30d": 30000.0}}
+    out = summary.rules_summary(ctx)
+    assert out["headline"].startswith("1 well flagged;")
+    assert out["field_status"] == (
+        "Field oil 9,000 bbl/d (-5.3%), gas 33,000 mcf/d (+10.0%), against the 30-day average."
+    )

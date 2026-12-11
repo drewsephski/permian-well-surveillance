@@ -163,41 +163,151 @@ def build_context(summary_date: date) -> dict:
     }
 
 
+# What the fallback suggests for each alert, by how the well is produced. Keyed on the alert
+# kind and the lift type only: it never sees which synthetic event caused the alert, so it is
+# the same checklist a rule could offer on real data. Causes are possibilities to confirm.
+_WATER_CUT = (
+    ["Communication with an offset well, such as a frac hit",
+     "Water breakthrough from a wetter interval",
+     "A casing leak letting in shallower water"],
+    ["Check offset completions and frac activity over the last 30 days",
+     "Confirm with a well test and a water analysis",
+     "Compare casing and tubing pressures with 30 days ago"],
+)
+_GAS_ONLY = (
+    ["A gas meter or allocation problem, since oil held steady",
+     "Gas vented or flared upstream of the meter",
+     "Compressor downtime holding gas back"],
+    ["Verify the gas meter and the allocation factor",
+     "Check flare and vent volumes and compressor run time",
+     "Compare gas-oil ratio with the last well test"],
+)
+PLAYBOOK: dict[tuple[str, str], tuple[list[str], list[str]]] = {
+    ("ESP", "downtime"): (
+        ["A drive trip on underload, overload or a power interruption",
+         "An electrical fault in the motor or cable",
+         "A surface shutdown, such as high tank level or line pressure"],
+        ["Pull the VFD fault log and the amp trend before the trip",
+         "Check intake pressure and motor temperature at shutdown",
+         "Confirm power and surface shutdowns before a restart attempt"],
+    ),
+    ("ESP", "oil_drop"): (
+        ["Pump wear or gas interference reducing head",
+         "Scale or solids restricting the intake",
+         "A tubing leak recirculating fluid"],
+        ["Compare amps, frequency and intake pressure with 30 days ago",
+         "Shoot a fluid level: a rising level with a falling rate points at the pump",
+         "Pressure test the tubing"],
+    ),
+    ("Rod pump", "downtime"): (
+        ["A parted rod string or a stuck pump",
+         "A pump-off controller shutdown",
+         "A surface problem: belts, motor or power"],
+        ["Pull the last dynamometer card and the controller fault",
+         "Check the unit on location: belts, motor, stuffing box",
+         "Shoot a fluid level before restarting"],
+    ),
+    ("Rod pump", "oil_drop"): (
+        ["A worn pump, with the traveling or standing valve leaking",
+         "Gas interference or fluid pound",
+         "A tubing leak, or paraffin loading the rods"],
+        ["Compare dynamometer cards and pump fillage with 30 days ago",
+         "Shoot a fluid level",
+         "Run a valve check and pressure test the tubing"],
+    ),
+    ("Gas lift", "downtime"): (
+        ["Compressor down or injection gas supply lost",
+         "A surface shutdown, such as high line pressure",
+         "Hydrates or freezing in the injection line"],
+        ["Confirm compressor status and the injection rate",
+         "Check casing and tubing pressures",
+         "Check sales line pressure against the last good day"],
+    ),
+    ("Gas lift", "oil_drop"): (
+        ["Injection rate off target, too low or too high",
+         "Lifting from a shallower valve, or a failed valve",
+         "A tubing restriction from paraffin or scale"],
+        ["Compare injection rate and casing pressure with 30 days ago",
+         "Review tubing and casing pressure trends for heading or multi-pointing",
+         "Run a flowing gradient survey if it persists"],
+    ),
+    ("Flowing", "downtime"): (
+        ["A surface shut-in: facility trip or high line pressure",
+         "A plugged choke or flowline, from paraffin or hydrates",
+         "The well loaded up and died"],
+        ["Check tubing pressure and whether the well will flow to the tank",
+         "Inspect the choke and flowline",
+         "Confirm facility and sales line status"],
+    ),
+    ("Flowing", "oil_drop"): (
+        ["Liquid loading as reservoir pressure declines",
+         "Paraffin or scale restricting the tubing or choke",
+         "Higher line pressure backing up the well"],
+        ["Compare tubing and line pressure with 30 days ago",
+         "Inspect the choke, and consider a hot oil or cutting job",
+         "Evaluate for artificial lift if tubing pressure keeps falling"],
+    ),
+}
+_GENERIC = ([], ["Confirm with the field and review the last 7 days of data."])
+
+
+def playbook(lift_type: str | None, kind: str) -> tuple[list[str], list[str]]:
+    """Possible causes and next checks for one alert kind on one lift type."""
+    if kind == "water_cut_rise":
+        return _WATER_CUT
+    if kind == "gas_drop":
+        return _GAS_ONLY
+    return PLAYBOOK.get((lift_type or "", kind), _GENERIC)
+
+
+def _vs_avg(today, avg) -> str | None:
+    return f"{100 * (today - avg) / avg:+.1f}%" if today is not None and avg else None
+
+
 def rules_summary(ctx: dict) -> dict:
     """Deterministic fallback when no LLM key is set (also used in tests)."""
     flagged = ctx["flagged_wells"]
     f = ctx["field"]
-    oil_pct = (
-        100 * (f["oil_today"] - f["oil_30d"]) / f["oil_30d"]
-        if f.get("oil_today") is not None and f.get("oil_30d") else None
-    )
     priorities = []
     for w in flagged[:6]:
         top = max(w["alerts"], key=lambda a: a["severity"] == "high")
+        causes, checks = playbook(w.get("lift_type"), top["kind"])
+        evidence = "; ".join(a["detail"] for a in w["alerts"])
+        if w["est_lost_oil_bbl_d"] >= 1:
+            evidence += f". About {w['est_lost_oil_bbl_d']:,.0f} bbl/d deferred against its 30-day rate."
+        lift = f" ({w['lift_type']})" if w.get("lift_type") else ""
         priorities.append({
             "well_id": w["well_id"],
             "well_name": w["well_name"] or w["well_id"],
             "severity": top["severity"],
-            "issue": top["kind"].replace("_", " ").capitalize(),
-            "evidence": "; ".join(a["detail"] for a in w["alerts"]),
-            "likely_causes": [],
-            "suggested_checks": ["Confirm with the field and review the last 7 days of data."],
+            "issue": top["kind"].replace("_", " ").capitalize() + lift,
+            "evidence": evidence,
+            "likely_causes": list(causes),
+            "suggested_checks": list(checks),
         })
     lost = sum(w["est_lost_oil_bbl_d"] for w in flagged)
+    n = len(flagged)
+    streams = [
+        f"{name} {f[f'{key}_today']:,.0f} {unit} ({pct})"
+        for key, name, unit in (("oil", "oil", "bbl/d"), ("gas", "gas", "mcf/d"), ("water", "water", "bbl/d"))
+        if (pct := _vs_avg(f.get(f"{key}_today"), f.get(f"{key}_30d")))
+    ]
     return {
         "headline": (
-            f"{len(flagged)} wells flagged; about {lost:,.0f} bbl/d of oil below baseline."
+            f"{n} well{'' if n == 1 else 's'} flagged; about {lost:,.0f} bbl/d of oil below baseline."
             if flagged else "No exceptions today: all wells within normal ranges."
         ),
         "field_status": (
-            f"Field oil {f.get('oil_today') or 0:,.0f} bbl/d, "
-            f"{oil_pct:+.1f}% vs the 30-day average." if oil_pct is not None else ""
+            f"Field {', '.join(streams)}, against the 30-day average." if streams else ""
         ),
         "priorities": priorities,
         "watchlist": [
             {"well_id": w["well_id"], "note": w["alerts"][0]["detail"]} for w in flagged[6:]
         ],
-        "caveats": "Rule-based summary (no LLM configured) from synthetic demo data.",
+        "caveats": (
+            "Rule-based summary from synthetic demo data. Causes and checks are a standard "
+            "checklist for the lift type, to confirm in the field, not a diagnosis."
+        ),
     }
 
 

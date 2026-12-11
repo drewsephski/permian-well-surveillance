@@ -4,9 +4,11 @@ A production engineer's morning starts with one question: which of my wells are 
 
 It tracks daily oil, gas and water for a field of Permian wells, compares each well's last 3 days to its prior 30, and flags the ones that dropped off. Then Claude writes a short morning summary: which wells to look at first, what the numbers show, and what to check given how each well is produced (ESP, rod pump, gas lift or flowing).
 
+**Live demo: [permian-well-surveillance.vercel.app](https://permian-well-surveillance.vercel.app)**
+
 > This is an independent project, not affiliated with Occidental Petroleum (Oxy) or any other operator. Every well in it is synthetic.
 
-**Status:** the backend (35 tests), the dashboard, the Terraform and the GitHub Actions pipeline are done and run locally. The AWS deploy is next: [docs/AWS-SETUP.md](docs/AWS-SETUP.md) walks through it.
+**Status:** the backend (42 tests), the dashboard, the Terraform and the GitHub Actions pipeline are done. The live demo runs on Vercel with Neon Postgres. The AWS deploy is next: [docs/AWS-SETUP.md](docs/AWS-SETUP.md) walks through it.
 
 ## Why the data is synthetic
 
@@ -44,7 +46,7 @@ A few decisions I made on purpose:
 - If a well is down, I skip its oil and gas drop alerts for that day. One dead well shouldn't fire three alerts.
 - The ingest catches up on any days it missed and is safe to run twice.
 - The public API has no write endpoints, since the demo has no login.
-- No Claude key? The worker writes a rule-based summary in the same format, so the dashboard still works.
+- No Claude key? The worker writes a rule-based summary in the same format, with causes and checks from a per-lift-type checklist, so the dashboard still works.
 
 ## The dashboard
 
