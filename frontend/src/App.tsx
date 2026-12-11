@@ -16,6 +16,10 @@ import { fmtDate, relTime, STATUS_META } from "@/format";
 
 const WellMap = lazy(() => import("@/components/WellMap").then((m) => ({ default: m.WellMap })));
 
+const REPO_URL = "https://github.com/drewsephski/permian-well-surveillance";
+const FOOTER_LINK =
+  "rounded-sm text-foreground underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring";
+
 type Theme = "light" | "dark";
 
 function useTheme(): [Theme, () => void] {
@@ -84,6 +88,14 @@ export default function App() {
                   <span className={last.status === "failed" ? "text-destructive" : undefined}>{last.status}</span>
                 </span>
               )}
+              <a
+                href={REPO_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Source<span className="hidden sm:inline"> on GitHub</span>
+              </a>
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -195,6 +207,16 @@ export default function App() {
           Independent portfolio demo built on synthetic, Permian-shaped data. Well names, IDs and production are
           generated; only county locations are real. Not affiliated with, endorsed by, or using data from Occidental
           Petroleum or any operator.
+          </p>
+          <p className="mt-3">
+            Built by Drew Sepeczi ·{" "}
+            <a href={REPO_URL} target="_blank" rel="noreferrer" className={FOOTER_LINK}>
+              Source and write-up on GitHub
+            </a>{" "}
+            ·{" "}
+            <a href="/api/docs" target="_blank" rel="noreferrer" className={FOOTER_LINK}>
+              API docs
+            </a>
           </p>
           </div>
         </footer>

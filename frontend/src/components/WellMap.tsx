@@ -76,6 +76,9 @@ export function WellMap({
       attributionControl: { compact: true },
       dragRotate: false,
       pitchWithRotate: false,
+      // The map sits mid-page: without this the wheel zooms it and a one-finger swipe pans it,
+      // so the page stops scrolling whenever the pointer or a thumb lands here.
+      cooperativeGestures: true,
     });
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     map.current = m;
